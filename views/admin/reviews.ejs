@@ -1,0 +1,57 @@
+<%- include('sidebar') %>
+<div class="p-6">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-2xl font-bold text-gray-800">Reviews</h1>
+    <div class="flex space-x-2">
+      <a href="/admin/reviews" class="px-3 py-1.5 rounded-lg text-sm border hover:bg-gray-50">All</a>
+      <a href="/admin/reviews?status=flagged" class="px-3 py-1.5 rounded-lg text-sm border hover:bg-gray-50">Flagged</a>
+    </div>
+  </div>
+  <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+    <table class="w-full">
+      <thead class="bg-gray-50 border-b">
+        <tr>
+          <th class="text-left px-6 py-3 text-sm font-medium text-gray-500">Product</th>
+          <th class="text-left px-6 py-3 text-sm font-medium text-gray-500">Customer</th>
+          <th class="text-center px-6 py-3 text-sm font-medium text-gray-500">Rating</th>
+          <th class="text-left px-6 py-3 text-sm font-medium text-gray-500">Comment</th>
+          <th class="text-center px-6 py-3 text-sm font-medium text-gray-500">Sentiment</th>
+          <th class="text-center px-6 py-3 text-sm font-medium text-gray-500">Date</th>
+          <th class="text-center px-6 py-3 text-sm font-medium text-gray-500">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y">
+        <% if (reviews.length === 0) { %>
+          <tr><td colspan="7" class="px-6 py-12 text-center text-gray-500">No reviews yet</td></tr>
+        <% } else { %>
+          <% reviews.forEach(r => { %>
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-4 text-sm"><%= r.product_name %></td>
+              <td class="px-6 py-4 text-sm text-gray-600"><%= r.user_name %></td>
+              <td class="px-6 py-4 text-center">
+                <div class="flex items-center justify-center text-yellow-400 text-sm">
+                  <% for (let i = 1; i <= 5; i++) { %>
+                    <i class="fas fa-star <%= i <= r.rating ? '' : 'text-gray-300' %>"></i>
+                  <% } %>
+                </div>
+              </td>
+              <td class="px-6 py-4 text-sm text-gray-600 max-w-xs truncate"><%= r.comment ? r.comment.substring(0, 80) + (r.comment.length > 80 ? '...' : '') : 'No comment' %></td>
+              <td class="px-6 py-4 text-center">
+                <span class="text-xs px-2 py-1 rounded-full <%= r.sentiment.label === 'positive' ? 'bg-green-100 text-green-700' : r.sentiment.label === 'negative' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600' %>">
+                  <%= r.sentiment.label %>
+                </span>
+              </td>
+              <td class="px-6 py-4 text-center text-sm text-gray-500"><%= new Date(r.created_at).toLocaleDateString() %></td>
+              <td class="px-6 py-4 text-center">
+                <form action="/admin/reviews/delete/<%= r.id %>" method="POST" class="inline" onsubmit="return confirm('Delete this review?')">
+                  <button type="submit" class="text-red-600 hover:text-red-800"><i class="fas fa-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('footer') %>

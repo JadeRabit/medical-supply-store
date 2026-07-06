@@ -1,0 +1,49 @@
+<%- include('sidebar') %>
+<div class="p-6">
+  <h1 class="text-2xl font-bold text-gray-800 mb-6"><%= title %></h1>
+  <% if (error) { %><div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg mb-4"><%= error %></div><% } %>
+  <div class="bg-white rounded-xl shadow-sm border p-6 max-w-2xl">
+    <form action="/admin/banners/add" method="POST" enctype="multipart/form-data">
+      <div class="grid grid-cols-1 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Title</label>
+          <input type="text" name="title" required class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Subtitle</label>
+          <input type="text" name="subtitle" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Link URL</label>
+          <input type="text" name="link" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="/products?category=diagnostic">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Background Gradient</label>
+          <select name="bg_color" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="from-blue-600 to-blue-800">Blue</option>
+            <option value="from-green-600 to-green-800">Green</option>
+            <option value="from-purple-600 to-purple-800">Purple</option>
+            <option value="from-red-600 to-red-800">Red</option>
+            <option value="from-orange-600 to-orange-800">Orange</option>
+            <option value="from-indigo-600 to-indigo-800">Indigo</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Sort Order</label>
+          <input type="number" name="sort_order" value="0" class="w-full border rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div class="flex items-center space-x-6">
+          <label class="flex items-center">
+            <input type="checkbox" name="is_active" value="1" checked class="mr-2">
+            <span class="text-sm">Active</span>
+          </label>
+        </div>
+      </div>
+      <div class="mt-6 flex space-x-4">
+        <button type="submit" class="bg-blue-600 text-white px-6 py-2.5 rounded-lg hover:bg-blue-700 transition"><i class="fas fa-save mr-1"></i>Save Banner</button>
+        <a href="/admin/banners" class="border px-6 py-2.5 rounded-lg hover:bg-gray-50 transition">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+<%- include('footer') %>

@@ -1,0 +1,226 @@
+<%- include('sidebar') %>
+<div class="p-6">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-800">AI Analytics & Reports</h1>
+      <p class="text-sm text-gray-500 mt-1">AI-powered insights and performance metrics</p>
+    </div>
+    <div class="flex space-x-2">
+      <a href="/admin/reports?period=week" class="px-3 py-1.5 rounded-lg text-sm <%= period === 'week' ? 'bg-blue-600 text-white' : 'border hover:bg-gray-50' %>">7 Days</a>
+      <a href="/admin/reports?period=month" class="px-3 py-1.5 rounded-lg text-sm <%= period === 'month' ? 'bg-blue-600 text-white' : 'border hover:bg-gray-50' %>">30 Days</a>
+      <a href="/admin/reports?period=year" class="px-3 py-1.5 rounded-lg text-sm <%= period === 'year' ? 'bg-blue-600 text-white' : 'border hover:bg-gray-50' %>">1 Year</a>
+    </div>
+  </div>
+
+  <% 
+    const revenueNum = Number(totalRevenue);
+    const ordersNum = Number(totalOrders);
+    const avgNum = Number(avgOrder);
+    const growth = monthlyGrowth.length >= 2 ? ((Number(monthlyGrowth[0].revenue) - Number(monthlyGrowth[1].revenue)) / (Number(monthlyGrowth[1].revenue) || 1) * 100).toFixed(1) : 0;
+    const topProduct = topProducts.length > 0 ? topProducts[0] : null;
+    const repeatRateNum = totalCustomers > 0 ? ((repeatRate / totalCustomers) * 100).toFixed(1) : 0;
+  %>
+
+  <div class="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl p-6 text-white mb-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold"><i class="fas fa-robot mr-2"></i>AI Executive Summary</h2>
+      <span class="text-xs bg-white/20 px-3 py-1 rounded-full">Period: <%= period %></span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+      <div class="bg-white/10 rounded-lg p-3">
+        <p>Revenue Performance: <strong>$<%= revenueNum.toFixed(2) %></strong> in total revenue with <strong><%= ordersNum %></strong> orders processed. 
+        Average order value: <strong>$<%= avgNum.toFixed(2) %></strong>.</p>
+      </div>
+      <div class="bg-white/10 rounded-lg p-3">
+        <p>Growth Trend: Monthly revenue growth is <strong><%= growth %>%</strong>. 
+        Customer repeat rate: <strong><%= repeatRateNum %>%</strong> (<%= repeatRate %> returning customers). 
+        New customers acquired: <strong><%= newUsers %></strong>.</p>
+      </div>
+      <% if (topProduct) { %>
+        <div class="bg-white/10 rounded-lg p-3 md:col-span-2">
+          <p><i class="fas fa-trophy mr-1 text-yellow-300"></i> Top Selling Product: <strong><%= topProduct.product_name %></strong> 
+          (<%= topProduct.total_qty %> units sold, $<%= Number(topProduct.total_revenue).toFixed(2) %> revenue). 
+          Consider increasing inventory and featuring this product more prominently.</p>
+          <% if (lowStockItems && lowStockItems.length > 0) { %>
+            <p class="mt-2"><i class="fas fa-exclamation-triangle mr-1 text-yellow-300"></i> Stock Alert: <%= lowStockItems.length %> product(s) running low on stock. 
+            Reorder recommended: <%= lowStockItems.map(i => i.name + ' (' + i.stock + ' left)').join(', ') %>.</p>
+          <% } %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Revenue</p><p class="text-3xl font-bold text-gray-800 mt-1">$<%= revenueNum.toFixed(2) %></p></div>
+        <div class="bg-green-100 p-3 rounded-lg"><i class="fas fa-dollar-sign text-xl text-green-600"></i></div>
+      </div>
+      <p class="text-xs text-gray-400 mt-2">vs last period: <span class="<%= growth >= 0 ? 'text-green-600' : 'text-red-600' %>"><%= growth >= 0 ? '+' : '' %><%= growth %>%</span></p>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Orders</p><p class="text-3xl font-bold text-gray-800 mt-1"><%= ordersNum %></p></div>
+        <div class="bg-blue-100 p-3 rounded-lg"><i class="fas fa-shopping-cart text-xl text-blue-600"></i></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Avg Order Value</p><p class="text-3xl font-bold text-gray-800 mt-1">$<%= avgNum.toFixed(2) %></p></div>
+        <div class="bg-purple-100 p-3 rounded-lg"><i class="fas fa-chart-line text-xl text-purple-600"></i></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">New Customers</p><p class="text-3xl font-bold text-gray-800 mt-1"><%= newUsers %></p></div>
+        <div class="bg-orange-100 p-3 rounded-lg"><i class="fas fa-user-plus text-xl text-orange-600"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Daily Sales Trend</h2>
+      <% if (dailySales.length === 0) { %><p class="text-gray-500 text-sm">No data for this period</p><% } else { %>
+        <div class="space-y-2">
+          <% 
+            const maxRevenue = Math.max(...dailySales.map(d => Number(d.revenue)), 1);
+            dailySales.slice(-14).forEach(d => { 
+          %>
+            <div class="flex items-center space-x-3">
+              <span class="text-xs text-gray-500 w-20 flex-shrink-0"><%= d.date %></span>
+              <div class="flex-1 bg-gray-100 rounded-full h-5 overflow-hidden">
+                <div class="bg-blue-500 h-full rounded-full" style="width: <%= (Number(d.revenue) / maxRevenue * 100).toFixed(0) %>%"></div>
+              </div>
+              <div class="flex space-x-3 text-xs w-32 text-right">
+                <span class="text-gray-600 w-16"><%= d.orders %> orders</span>
+                <span class="font-medium w-16">$<%= Number(d.revenue).toFixed(0) %></span>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Category Performance</h2>
+      <% if (categorySales.length === 0) { %><p class="text-gray-500 text-sm">No data for this period</p><% } else { %>
+        <div class="space-y-3">
+          <% const maxCatRevenue = Math.max(...categorySales.map(c => Number(c.revenue)), 1); %>
+          <% categorySales.forEach(c => { %>
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-gray-700"><%= c.name %></span>
+                <span class="font-medium">$<%= Number(c.revenue).toFixed(2) %></span>
+              </div>
+              <div class="bg-gray-100 rounded-full h-3 overflow-hidden">
+                <div class="bg-green-500 h-full rounded-full" style="width: <%= (Number(c.revenue) / maxCatRevenue * 100).toFixed(0) %>%"></div>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Top Selling Products</h2>
+      <% if (topProducts.length === 0) { %><p class="text-gray-500 text-sm">No sales data</p><% } else { %>
+        <div class="space-y-3">
+          <% topProducts.slice(0, 5).forEach((p, i) => { %>
+            <div class="flex items-center space-x-3 p-2 hover:bg-gray-50 rounded-lg">
+              <div class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold <%= i === 0 ? 'bg-yellow-100 text-yellow-700' : i === 1 ? 'bg-gray-200 text-gray-600' : i === 2 ? 'bg-orange-100 text-orange-700' : 'bg-blue-50 text-blue-600' %>"><%= i + 1 %></div>
+              <div class="flex-1"><p class="text-sm font-medium"><%= p.product_name %></p><p class="text-xs text-gray-500"><%= p.total_qty %> units sold</p></div>
+              <p class="font-medium text-sm">$<%= Number(p.total_revenue).toFixed(2) %></p>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Monthly Revenue Growth</h2>
+      <% if (monthlyGrowth.length === 0) { %><p class="text-gray-500 text-sm">No data available</p><% } else { %>
+        <div class="space-y-2">
+          <% monthlyGrowth.slice().reverse().forEach(m => { %>
+            <div class="flex items-center justify-between p-2 hover:bg-gray-50 rounded-lg">
+              <span class="text-sm font-medium"><%= m.month %></span>
+              <div class="flex space-x-4 text-sm">
+                <span class="text-gray-500"><%= m.orders %> orders</span>
+                <span class="font-medium text-green-600">$<%= Number(m.revenue).toFixed(2) %></span>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Orders by Status</h2>
+      <% if (ordersByStatus.length === 0) { %><p class="text-gray-500 text-sm">No orders</p><% } else { %>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <% const statusColors = { pending: 'bg-yellow-500', shipped: 'bg-blue-500', delivered: 'bg-green-500', cancelled: 'bg-red-500' }; %>
+          <% ordersByStatus.forEach(s => { %>
+            <div class="text-center p-4 bg-gray-50 rounded-lg">
+              <div class="text-2xl font-bold text-gray-800"><%= s.count %></div>
+              <div class="flex items-center justify-center mt-2">
+                <span class="w-2 h-2 rounded-full <%= statusColors[s.status] || 'bg-gray-400' %> mr-2"></span>
+                <span class="text-sm text-gray-600 capitalize"><%= s.status %></span>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">AI Price Optimization</h2>
+      <% if (priceOpts && priceOpts.length > 0) { %>
+        <div class="space-y-3">
+          <% priceOpts.forEach(p => { %>
+            <div class="p-3 bg-gray-50 rounded-lg">
+              <div class="flex justify-between items-start">
+                <div><p class="font-medium text-sm"><%= p.productName %></p><p class="text-xs text-gray-500">Current: $<%= p.currentPrice.toFixed(2) %> | Avg: $<%= p.avgCompetitorPrice.toFixed(2) %></p></div>
+                <span class="text-xs px-2 py-0.5 rounded-full <%= p.confidence === 'high' ? 'bg-green-100 text-green-700' : p.confidence === 'medium' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-600' %>"><%= p.confidence %></span>
+              </div>
+              <p class="text-xs text-gray-600 mt-1"><%= p.suggestion %></p>
+            </div>
+          <% }); %>
+        </div>
+      <% } else { %>
+        <p class="text-gray-500 text-sm">No pricing data available for optimization yet.</p>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">AI Recommendations</h2>
+      <div class="space-y-3 text-sm">
+        <% if (topProduct) { %>
+          <div class="flex items-start space-x-3 p-3 bg-blue-50 rounded-lg">
+            <i class="fas fa-lightbulb text-yellow-500 mt-0.5"></i>
+            <div><p class="font-medium text-gray-800">Boost Your Best Seller</p><p class="text-gray-600">"<%= topProduct.product_name %>" is your top seller. Create a bundle deal or offer a discount when purchased with complementary items.</p></div>
+          </div>
+        <% } %>
+        <% if (repeatRateNum < 30) { %>
+          <div class="flex items-start space-x-3 p-3 bg-purple-50 rounded-lg">
+            <i class="fas fa-users text-blue-500 mt-0.5"></i>
+            <div><p class="font-medium text-gray-800">Improve Customer Retention</p><p class="text-gray-600">Your repeat rate is <%= repeatRateNum %>%%. Consider a loyalty program or email follow-ups to bring customers back.</p></div>
+          </div>
+        <% } %>
+        <div class="flex items-start space-x-3 p-3 bg-green-50 rounded-lg">
+          <i class="fas fa-chart-line text-green-500 mt-0.5"></i>
+          <div><p class="font-medium text-gray-800">Inventory Optimization</p><p class="text-gray-600">Top categories: <%= categorySales.slice(0,3).map(c => c.name).join(', ') %>. Focus marketing spend on high-performing categories.</p></div>
+        </div>
+        <% if (lowStockItems && lowStockItems.length > 0) { %>
+          <div class="flex items-start space-x-3 p-3 bg-red-50 rounded-lg">
+            <i class="fas fa-exclamation-triangle text-red-500 mt-0.5"></i>
+            <div><p class="font-medium text-gray-800">Restock Alert</p><p class="text-gray-600"><%= lowStockItems.map(i => i.name).join(', ') %> need restocking. Set up automatic reorder points to prevent stockouts.</p></div>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('footer') %>

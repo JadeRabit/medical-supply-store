@@ -1,0 +1,87 @@
+<%- include('sidebar') %>
+<div class="p-6">
+  <h1 class="text-2xl font-bold text-gray-800 mb-6">Dashboard</h1>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Total Products</p><p class="text-3xl font-bold text-gray-800 mt-1"><%= totalProducts %></p></div>
+        <div class="bg-blue-100 p-3 rounded-lg"><i class="fas fa-box text-xl text-blue-600"></i></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Total Orders</p><p class="text-3xl font-bold text-gray-800 mt-1"><%= totalOrders %></p></div>
+        <div class="bg-green-100 p-3 rounded-lg"><i class="fas fa-shopping-cart text-xl text-green-600"></i></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Total Customers</p><p class="text-3xl font-bold text-gray-800 mt-1"><%= totalUsers %></p></div>
+        <div class="bg-purple-100 p-3 rounded-lg"><i class="fas fa-users text-xl text-purple-600"></i></div>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <div class="flex items-center justify-between">
+        <div><p class="text-sm text-gray-500">Revenue</p><p class="text-3xl font-bold text-gray-800 mt-1">$<%= Number(revenue).toFixed(2) %></p></div>
+        <div class="bg-yellow-100 p-3 rounded-lg"><i class="fas fa-dollar-sign text-xl text-yellow-600"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <% if (insights) { %>
+    <div class="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl p-6 text-white mb-8">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold"><i class="fas fa-robot mr-2"></i>AI Store Snapshot</h2>
+        <span class="text-xs bg-white/20 px-3 py-1 rounded-full">Last 30 days</span>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+        <div class="bg-white/10 rounded-lg p-3">
+          <p class="text-blue-200">Revenue Growth</p>
+          <p class="text-xl font-bold"><%= insights.growth >= 0 ? '+' : '' %><%= insights.growth.toFixed(1) %>%</p>
+        </div>
+        <div class="bg-white/10 rounded-lg p-3">
+          <p class="text-blue-200">Repeat Rate</p>
+          <p class="text-xl font-bold"><%= insights.repeatRate %>%</p>
+        </div>
+        <div class="bg-white/10 rounded-lg p-3">
+          <p class="text-blue-200">Top Category</p>
+          <p class="text-xl font-bold truncate"><%= insights.topCategory || 'N/A' %></p>
+        </div>
+        <div class="bg-white/10 rounded-lg p-3">
+          <p class="text-blue-200">Pending Orders</p>
+          <p class="text-xl font-bold"><%= insights.pendingOrders %></p>
+        </div>
+      </div>
+    </div>
+  <% } %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Recent Orders</h2>
+      <% if (recentOrders.length === 0) { %><p class="text-gray-500 text-sm">No orders yet</p><% } else { %>
+        <div class="space-y-3">
+          <% recentOrders.forEach(o => { %>
+            <a href="/admin/orders/<%= o.id %>" class="flex items-center justify-between p-3 hover:bg-gray-50 rounded-lg transition">
+              <div><p class="font-medium text-sm">#<%= o.order_number %></p><p class="text-xs text-gray-500"><%= o.user_name %> - $<%= o.total.toFixed(2) %></p></div>
+              <span class="text-xs px-2 py-1 rounded-full <%= o.status === 'delivered' ? 'bg-green-100 text-green-700' : o.status === 'shipped' ? 'bg-blue-100 text-blue-700' : o.status === 'cancelled' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700' %>"><%= o.status %></span>
+            </a>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm border p-6">
+      <h2 class="font-semibold text-gray-800 mb-4">Low Stock Alert</h2>
+      <% if (lowStock.length === 0) { %><p class="text-green-600 text-sm"><i class="fas fa-check-circle mr-1"></i>All products are well stocked</p><% } else { %>
+        <div class="space-y-3">
+          <% lowStock.forEach(p => { %>
+            <div class="flex items-center justify-between p-3 bg-red-50 rounded-lg">
+              <div><p class="font-medium text-sm"><%= p.name %></p></div>
+              <span class="text-sm font-bold text-red-600"><%= p.stock %> left</span>
+            </div>
+          <% }); %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+<%- include('footer') %>
