@@ -96,8 +96,12 @@ router.get('/checkout', async (req, res) => {
   }
   if (items.length === 0) return res.redirect('/cart');
   const subtotal = items.reduce((a, b) => a + b.price * b.qty, 0);
-  const shipping = subtotal > 100 ? 0 : 9.99;
-  res.render('checkout', { title: 'Checkout', items, subtotal, shipping, total: subtotal + shipping, error: null });
+  const shipThresh = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'shipping_threshold'").get())?.value) || 100;
+  const shipCost = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'shipping_cost'").get())?.value) || 9.99;
+  const shipping = subtotal > shipThresh ? 0 : shipCost;
+  const taxRate = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'tax_rate'").get())?.value) || 0;
+  const tax = subtotal * taxRate / 100;
+  res.render('checkout', { title: 'Checkout', items, subtotal, shipping, tax, total: subtotal + shipping + tax, error: null });
 });
 
 function detectCardType(num) {
@@ -130,7 +134,9 @@ router.post('/checkout', async (req, res) => {
   if (items.length === 0) return res.redirect('/cart');
 
   const subtotal = items.reduce((a, b) => a + b.price * b.qty, 0);
-  const shipping = subtotal > 100 ? 0 : 9.99;
+  const shipThresh = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'shipping_threshold'").get())?.value) || 100;
+  const shipCost = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'shipping_cost'").get())?.value) || 9.99;
+  const shipping = subtotal > shipThresh ? 0 : shipCost;
 
   let discount = 0;
   const couponCode = req.body.coupon_code;
@@ -142,18 +148,20 @@ router.post('/checkout', async (req, res) => {
     }
   }
 
-  const total = Math.max(0, subtotal + shipping - discount);
+  const taxRate = parseFloat((await db.prepare("SELECT `value` FROM settings WHERE `key` = 'tax_rate'").get())?.value) || 0;
+  const tax = subtotal * taxRate / 100;
+  const total = Math.max(0, subtotal + shipping + tax - discount);
   const { shipping_address, payment_method, notes } = req.body;
 
   if (!shipping_address) {
-    return res.render('checkout', { title: 'Checkout', items, subtotal, shipping, total: subtotal + shipping, error: 'Shipping address is required' });
+      return res.render('checkout', { title: 'Checkout', items, subtotal, shipping, tax, total: subtotal + shipping + tax, error: 'Shipping address is required' });
   }
 
   for (const item of items) {
     const fresh = await db.prepare('SELECT stock FROM products WHERE id = ?').get(item.id);
     if (!fresh || fresh.stock < item.qty) {
       const maxAvail = fresh ? fresh.stock : 0;
-      return res.render('checkout', { title: 'Checkout', items, subtotal, shipping, total: subtotal + shipping, error: `"${item.name}" has insufficient stock. ${maxAvail > 0 ? 'Only ' + maxAvail + ' available.' : 'This item is out of stock.'} Please adjust your cart.` });
+      return res.render('checkout', { title: 'Checkout', items, subtotal, shipping, tax, total: subtotal + shipping + tax, error: `"${item.name}" has insufficient stock. ${maxAvail > 0 ? 'Only ' + maxAvail + ' available.' : 'This item is out of stock.'} Please adjust your cart.` });
     }
   }
 
@@ -204,14 +212,31 @@ router.post('/checkout', async (req, res) => {
   const orderNumber = 'MED-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5).toUpperCase();
   const orderStatus = (payment_method === 'card' || payment_method === 'paypal') ? 'processing' : 'pending';
 
-  const result = await db.prepare('INSERT INTO orders (user_id, order_number, total, subtotal, shipping, payment_method, payment_status, shipping_address, notes, status) VALUES (?,?,?,?,?,?,?,?,?,?)').run(
-    req.session.user.id, orderNumber, total, subtotal, shipping, payment_method || 'cod', paymentStatus, shipping_address, finalNotes, orderStatus
+  const result = await db.prepare('INSERT INTO orders (user_id, order_number, total, subtotal, shipping, tax, payment_method, payment_status, shipping_address, notes, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+    req.session.user.id, orderNumber, total, subtotal, shipping, tax, payment_method || 'cod', paymentStatus, shipping_address, finalNotes, orderStatus
   );
   const orderId = result.lastInsertRowid;
 
   for (const item of items) {
-    await db.prepare('INSERT INTO order_items (order_id, product_id, product_name, price, quantity, total) VALUES (?,?,?,?,?,?)').run(orderId, item.id, item.name, item.price, item.qty, item.price * item.qty);
-    await db.prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?').run(item.qty, item.id, item.qty);
+    const result = await db.prepare('INSERT INTO order_items (order_id, product_id, product_name, price, quantity, total) VALUES (?,?,?,?,?,?)').run(orderId, item.id, item.name, item.price, item.qty, item.price * item.qty);
+    const orderItemId = result.lastInsertRowid;
+    const oldStock = item.stock;
+    const newStock = oldStock - item.qty;
+    await db.prepare('UPDATE products SET stock = ? WHERE id = ? AND stock >= ?').run(newStock, item.id, item.qty);
+
+    await db.prepare('INSERT INTO inventory_log (product_id, user_id, type, quantity, stock_before, stock_after, reference_type, reference_id) VALUES (?,?,?,?,?,?,?,?)')
+      .run(item.id, req.session.user.id, 'outbound', -item.qty, oldStock, newStock, 'order', orderId);
+
+    if (item.prescription_required) {
+      const availableLots = await db.prepare('SELECT * FROM lot_items WHERE product_id = ? AND status = ? ORDER BY expiration_date ASC LIMIT ?').all(item.id, 'available', item.qty);
+      let allocated = 0;
+      for (const lot of availableLots) {
+        const take = Math.min(lot.quantity, item.qty - allocated);
+        await db.prepare('UPDATE lot_items SET status = ?, order_item_id = ? WHERE id = ?').run('allocated', orderItemId, lot.id);
+        allocated += take;
+        if (allocated >= item.qty) break;
+      }
+    }
   }
 
   try {

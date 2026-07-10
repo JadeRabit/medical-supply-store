@@ -194,6 +194,22 @@ async function initDb() {
   `);
 
   await p.execute(`
+    CREATE TABLE IF NOT EXISTS addresses (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      label VARCHAR(100) DEFAULT 'Home',
+      street VARCHAR(255) NOT NULL,
+      city VARCHAR(100) NOT NULL,
+      state VARCHAR(100) NOT NULL,
+      zip VARCHAR(20) NOT NULL,
+      country VARCHAR(100) DEFAULT 'US',
+      is_default TINYINT DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await p.execute(`
     CREATE TABLE IF NOT EXISTS review_flags (
       id INT AUTO_INCREMENT PRIMARY KEY,
       review_id INT NOT NULL,
@@ -201,6 +217,75 @@ async function initDb() {
       reason TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (review_id) REFERENCES reviews(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // Track ALTER TABLE for existing tables
+  try {
+    await p.execute(`ALTER TABLE products ADD COLUMN reorder_point INT DEFAULT 0`);
+  } catch (e) { /* column may already exist */ }
+  try {
+    await p.execute(`ALTER TABLE products ADD COLUMN bin_location VARCHAR(100)`);
+  } catch (e) { /* column may already exist */ }
+
+  // ------ Shipment Tracking ------
+  await p.execute(`
+    CREATE TABLE IF NOT EXISTS tracking_events (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      order_id INT NOT NULL,
+      carrier VARCHAR(100),
+      tracking_number VARCHAR(255),
+      status VARCHAR(50) DEFAULT 'pending',
+      location VARCHAR(255),
+      description TEXT,
+      eta DATE,
+      event_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (order_id) REFERENCES orders(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // ------ Inventory Log ------
+  await p.execute(`
+    CREATE TABLE IF NOT EXISTS inventory_log (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      product_id INT NOT NULL,
+      user_id INT,
+      type VARCHAR(50) NOT NULL,
+      quantity INT NOT NULL,
+      stock_before INT NOT NULL,
+      stock_after INT NOT NULL,
+      reference_type VARCHAR(50),
+      reference_id INT,
+      notes TEXT,
+      bin_location VARCHAR(100),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (product_id) REFERENCES products(id),
+      FOREIGN KEY (user_id) REFERENCES users(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // ------ Lot Tracking ------
+  await p.execute(`
+    CREATE TABLE IF NOT EXISTS lot_items (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      product_id INT NOT NULL,
+      order_item_id INT,
+      lot_number VARCHAR(100),
+      serial_number VARCHAR(100),
+      expiration_date DATE,
+      quantity INT DEFAULT 1,
+      status VARCHAR(50) DEFAULT 'available',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (product_id) REFERENCES products(id),
+      FOREIGN KEY (order_item_id) REFERENCES order_items(id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await p.execute(`
+    CREATE TABLE IF NOT EXISTS settings (
+      \`key\` VARCHAR(100) PRIMARY KEY,
+      \`value\` TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 

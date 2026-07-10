@@ -1,0 +1,65 @@
+<%- include('sidebar') %>
+  <div class="p-6">
+    <h1 class="text-2xl font-bold text-gray-800 mb-6">Page Analytics</h1>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+      <div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+        <div class="text-3xl font-bold text-blue-600"><%= totalVisits.toLocaleString() %></div>
+        <p class="text-gray-500 text-sm mt-1">Total Page Visits</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+        <div class="text-3xl font-bold text-emerald-600"><%= uniqueVisitors.toLocaleString() %></div>
+        <p class="text-gray-500 text-sm mt-1">Unique Visitors</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+        <div class="text-3xl font-bold text-purple-600"><%= avgDaily %></div>
+        <p class="text-gray-500 text-sm mt-1">Avg Visits / Day</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+        <div class="text-3xl font-bold text-orange-600 truncate" title="<%= mostVisited %>"><%= mostVisited.length > 12 ? mostVisited.substring(0,12) + '...' : mostVisited %></div>
+        <p class="text-gray-500 text-sm mt-1">Most Visited Page</p>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-xl shadow-sm border p-6">
+        <h2 class="font-semibold text-gray-800 mb-4">Top Pages</h2>
+        <% if (visitsByPage.length === 0) { %>
+          <p class="text-gray-400 text-sm">No visit data yet.</p>
+        <% } else { %>
+          <% var maxCount = visitsByPage[0] ? visitsByPage[0].count : 1; %>
+          <div class="space-y-3">
+            <% visitsByPage.forEach(p => { %>
+              <div>
+                <div class="flex justify-between text-sm mb-1">
+                  <span class="text-gray-700"><%= p.page %></span>
+                  <span class="text-gray-500"><%= p.count.toLocaleString() %></span>
+                </div>
+                <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-blue-500 rounded-full" style="width:<%= (p.count / maxCount * 100).toFixed(1) %>%"></div>
+                </div>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border p-6">
+        <h2 class="font-semibold text-gray-800 mb-4">Daily Visits (Last 30 Days)</h2>
+        <% if (dailyTrend.length === 0) { %>
+          <p class="text-gray-400 text-sm">No visit data yet.</p>
+        <% } else { %>
+          <% var maxDay = Math.max(...dailyTrend.map(d => d.count), 1); %>
+          <div class="space-y-1">
+            <% dailyTrend.forEach(d => { %>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-gray-500 w-24 text-right"><%= d.date %></span>
+                <div class="flex-1 h-3 bg-gray-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded-full" style="width:<%= (d.count / maxDay * 100).toFixed(1) %>%"></div>
+                </div>
+                <span class="text-gray-600 w-10 text-right"><%= d.count %></span>
+              </div>
+            <% }); %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+<%- include('footer') %>

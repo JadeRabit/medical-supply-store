@@ -9,7 +9,11 @@
 
   <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
     <div class="bg-white rounded-xl border p-8 flex items-center justify-center h-96">
-      <i class="fas fa-box text-8xl text-gray-300"></i>
+      <% if (product.image) { %>
+        <img src="<%= product.image %>" alt="<%= product.name %>" class="max-w-full max-h-full object-contain">
+      <% } else { %>
+        <i class="fas fa-box text-8xl text-gray-300"></i>
+      <% } %>
     </div>
     <div>
       <h1 class="text-3xl font-bold text-gray-800"><%= product.name %></h1>

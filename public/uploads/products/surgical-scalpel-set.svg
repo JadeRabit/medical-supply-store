@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" style="stop-color:#ef4444;stop-opacity:0.2" />
+<stop offset="100%" style="stop-color:#ef4444;stop-opacity:0.05" />
+</linearGradient></defs>
+<rect width="400" height="400" rx="16" fill="url(#g)" />
+<rect x="1" y="1" width="398" height="398" rx="16" fill="none" stroke="#ef4444" stroke-width="1" stroke-opacity="0.3" />
+<g transform="translate(200,160)" fill="#ef4444" opacity="0.7">
+<path d="M12 4.5v15m7.5-7.5h-15" transform="scale(6) translate(-12,-12)" /></g>
+<text x="200" y="280" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" fill="#6b7280">Surgical Scalpel Set</text>
+<circle cx="200" cy="340" r="40" fill="#ef4444" opacity="0.15" />
+<path d="M185 335 L200 350 L215 330" stroke="#ef4444" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.5" />
+</svg>

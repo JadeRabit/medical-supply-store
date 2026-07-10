@@ -17,16 +17,19 @@
             <h3 class="text-xl font-bold"><%= b.title %></h3>
             <% if (b.subtitle) { %><p class="text-sm opacity-90 mt-1"><%= b.subtitle %></p><% } %>
           </div>
-          <div class="p-4 flex items-center justify-between">
-            <div class="flex items-center space-x-4 text-sm">
-              <span class="text-gray-500">Link: <%= b.link || 'None' %></span>
-              <span class="text-xs px-2 py-1 rounded-full <%= b.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' %>"><%= b.is_active ? 'Active' : 'Inactive' %></span>
-              <span class="text-gray-500">Order: <%= b.sort_order %></span>
+            <div class="p-4 flex items-center justify-between">
+              <div class="flex items-center space-x-4 text-sm">
+                <span class="text-gray-500">Link: <%= b.link || 'None' %></span>
+                <span class="text-xs px-2 py-1 rounded-full <%= b.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' %>"><%= b.is_active ? 'Active' : 'Inactive' %></span>
+                <span class="text-gray-500">Order: <%= b.sort_order %></span>
+              </div>
+              <div class="space-x-2">
+                <a href="/admin/banners/edit/<%= b.id %>" class="text-blue-600 hover:text-blue-800"><i class="fas fa-edit"></i></a>
+                <form action="/admin/banners/delete/<%= b.id %>" method="POST" class="inline" onsubmit="return confirm('Delete this banner?')">
+                  <button type="submit" class="text-red-600 hover:text-red-800"><i class="fas fa-trash"></i></button>
+                </form>
+              </div>
             </div>
-            <form action="/admin/banners/delete/<%= b.id %>" method="POST" class="inline" onsubmit="return confirm('Delete this banner?')">
-              <button type="submit" class="text-red-600 hover:text-red-800"><i class="fas fa-trash"></i></button>
-            </form>
-          </div>
         </div>
       <% }); %>
     <% } %>

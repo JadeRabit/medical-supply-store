@@ -8,6 +8,8 @@ const ai = require('../ai/engine');
 
 const upload = multer({ dest: path.join(__dirname, '..', 'public', 'uploads') });
 
+const asyncHandler = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 function requireAdmin(req, res, next) {
   if (!req.session.user || req.session.user.role !== 'admin') {
     return res.redirect('/admin/login');
@@ -41,7 +43,11 @@ router.get('/', requireAdmin, async (req, res) => {
   const totalUsers = (await db.prepare('SELECT COUNT(*) as c FROM users WHERE role = ?').get('customer')).c;
   const revenue = (await db.prepare('SELECT COALESCE(SUM(total),0) as c FROM orders WHERE status != ?').get('cancelled')).c;
   const recentOrders = await db.prepare('SELECT o.*, u.name as user_name FROM orders o JOIN users u ON o.user_id = u.id ORDER BY o.created_at DESC LIMIT 5').all();
-  const lowStock = await db.prepare('SELECT * FROM products WHERE stock <= 5 ORDER BY stock ASC LIMIT 5').all();
+  const lowStock = await db.prepare('SELECT * FROM products WHERE reorder_point > 0 AND stock <= reorder_point ORDER BY stock ASC LIMIT 5').all();
+  if (lowStock.length === 0) {
+    const stockLow = await db.prepare('SELECT * FROM products WHERE stock <= 5 ORDER BY stock ASC LIMIT 5').all();
+    if (stockLow.length > 0) lowStock.push(...stockLow);
+  }
   const pendingReviews = (await db.prepare('SELECT COUNT(*) as c FROM reviews').get()).c;
 
   const insights = await ai.getSalesInsights('month');
@@ -146,12 +152,113 @@ router.get('/orders/:id', requireAdmin, async (req, res) => {
   const order = await db.prepare('SELECT o.*, u.name as user_name, u.email, u.phone FROM orders o JOIN users u ON o.user_id = u.id WHERE o.id = ?').get(req.params.id);
   if (!order) return res.redirect('/admin/orders');
   const items = await db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id);
-  res.render('admin/order-detail', { title: 'Order #' + order.order_number, order, items });
+  const trackingEvents = await db.prepare('SELECT * FROM tracking_events WHERE order_id = ? ORDER BY event_date ASC').all(req.params.id);
+  res.render('admin/order-detail', { title: 'Order #' + order.order_number, order, items, trackingEvents });
 });
 
 router.post('/orders/status/:id', requireAdmin, async (req, res) => {
   await db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(req.body.status, req.params.id);
   res.redirect('/admin/orders/' + req.params.id);
+});
+
+router.post('/orders/:id/tracking', requireAdmin, async (req, res) => {
+  const { carrier, tracking_number, status, location, description, eta } = req.body;
+  await db.prepare('INSERT INTO tracking_events (order_id, carrier, tracking_number, status, location, description, eta) VALUES (?,?,?,?,?,?,?)')
+    .run(req.params.id, carrier || '', tracking_number || '', status || 'pending', location || '', description || '', eta || null);
+  if (status === 'shipped' || status === 'in_transit') {
+    await db.prepare("UPDATE orders SET status = 'shipped' WHERE id = ? AND status NOT IN ('delivered','cancelled')").run(req.params.id);
+  }
+  const order = await db.prepare('SELECT order_number FROM orders WHERE id = ?').get(req.params.id);
+  try { req.io.to('admin').emit('tracking-update', { orderId: req.params.id, orderNumber: order?.order_number, status }); } catch (e) {}
+  res.redirect('/admin/orders/' + req.params.id);
+});
+
+router.get('/inventory', requireAdmin, async (req, res) => {
+  const products = await db.prepare('SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id ORDER BY p.stock ASC').all();
+  const logs = await db.prepare('SELECT il.*, u.name as user_name FROM inventory_log il LEFT JOIN users u ON il.user_id = u.id ORDER BY il.created_at DESC LIMIT 50').all();
+  const lowStock = products.filter(p => p.reorder_point > 0 && p.stock <= p.reorder_point);
+  res.render('admin/inventory', { title: 'Inventory Management', products, logs, lowStock });
+});
+
+router.post('/inventory/adjust/:id', requireAdmin, async (req, res) => {
+  const { quantity, reason } = req.body;
+  const product = await db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  if (!product) return res.redirect('/admin/inventory?error=Product not found');
+  const qty = parseInt(quantity);
+  if (isNaN(qty)) return res.redirect('/admin/inventory?error=Invalid quantity');
+  const newStock = product.stock + qty;
+  if (newStock < 0) return res.redirect('/admin/inventory?error=Resulting stock cannot be negative');
+  await db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(newStock, req.params.id);
+  await db.prepare('INSERT INTO inventory_log (product_id, user_id, type, quantity, stock_before, stock_after, notes) VALUES (?,?,?,?,?,?,?)')
+    .run(req.params.id, req.session.user.id, qty > 0 ? 'inbound' : 'outbound', qty, product.stock, newStock, reason || 'Manual adjustment');
+  req.io?.to('admin')?.emit?.('inventory-update', { productId: req.params.id, productName: product.name, newStock });
+  res.redirect('/admin/inventory?success=Stock adjusted');
+});
+
+router.post('/inventory/bulk', requireAdmin, async (req, res) => {
+  const { updates } = req.body;
+  if (!updates || !Array.isArray(updates)) return res.redirect('/admin/inventory?error=No updates provided');
+  for (const u of updates) {
+    if (u.bin_location !== undefined) {
+      await db.prepare('UPDATE products SET bin_location = ? WHERE id = ?').run(u.bin_location, u.id);
+    }
+    if (u.reorder_point !== undefined) {
+      await db.prepare('UPDATE products SET reorder_point = ? WHERE id = ?').run(parseInt(u.reorder_point) || 0, u.id);
+    }
+  }
+  res.redirect('/admin/inventory?success=Bulk update applied');
+});
+
+router.get('/inventory/lots', requireAdmin, async (req, res) => {
+  const search = req.query.search || '';
+  let lots;
+  if (search) {
+    lots = await db.prepare(`
+      SELECT li.*, p.name as product_name, p.slug as product_slug, oi.order_id, o.order_number
+      FROM lot_items li
+      JOIN products p ON li.product_id = p.id
+      LEFT JOIN order_items oi ON li.order_item_id = oi.id
+      LEFT JOIN orders o ON oi.order_id = o.id
+      WHERE li.lot_number LIKE ? OR li.serial_number LIKE ? OR p.name LIKE ?
+      ORDER BY li.created_at DESC LIMIT 50
+    `).all(`%${search}%`, `%${search}%`, `%${search}%`);
+  } else {
+    lots = await db.prepare(`
+      SELECT li.*, p.name as product_name, p.slug as product_slug, oi.order_id, o.order_number
+      FROM lot_items li
+      JOIN products p ON li.product_id = p.id
+      LEFT JOIN order_items oi ON li.order_item_id = oi.id
+      LEFT JOIN orders o ON oi.order_id = o.id
+      ORDER BY li.created_at DESC LIMIT 50
+    `).all();
+  }
+  const products = await db.prepare('SELECT id, name FROM products WHERE prescription_required = 1').all();
+  res.render('admin/lots', { title: 'Lot / Serial Tracking', lots, products, search, successMsg: req.query.success || '' });
+});
+
+router.post('/lots', requireAdmin, async (req, res) => {
+  const { product_id, lot_number, serial_number, expiration_date, quantity } = req.body;
+  if (!product_id || !lot_number) return res.redirect('/admin/inventory/lots?error=Product and lot number required');
+  await db.prepare('INSERT INTO lot_items (product_id, lot_number, serial_number, expiration_date, quantity) VALUES (?,?,?,?,?)')
+    .run(product_id, lot_number, serial_number || null, expiration_date || null, parseInt(quantity) || 1);
+  res.redirect('/admin/inventory/lots?success=Lot added');
+});
+
+router.post('/lots/edit/:id', requireAdmin, async (req, res) => {
+  const { product_id, lot_number, serial_number, expiration_date, quantity, status } = req.body;
+  await db.prepare('UPDATE lot_items SET product_id=?, lot_number=?, serial_number=?, expiration_date=?, quantity=?, status=? WHERE id=?')
+    .run(product_id, lot_number, serial_number || null, expiration_date || null, parseInt(quantity) || 1, status || 'available', req.params.id);
+  res.redirect('/admin/inventory/lots?success=Lot updated');
+});
+
+router.post('/lots/status/:id', requireAdmin, async (req, res) => {
+  await db.prepare('UPDATE lot_items SET status=? WHERE id=?').run(req.body.status, req.params.id);
+  res.redirect('/admin/inventory/lots?success=Status updated');
+});
+
+router.post('/lots/delete/:id', requireAdmin, async (req, res) => {
+  await db.prepare('DELETE FROM lot_items WHERE id=?').run(req.params.id);
+  res.redirect('/admin/inventory/lots?success=Lot deleted');
 });
 
 router.get('/users', requireAdmin, async (req, res) => {
@@ -261,7 +368,10 @@ router.get('/reviews', requireAdmin, async (req, res) => {
   } else {
     reviews = await db.prepare('SELECT r.*, u.name as user_name, p.name as product_name FROM reviews r JOIN users u ON r.user_id = u.id JOIN products p ON r.product_id = p.id ORDER BY r.created_at DESC').all();
   }
-  const sentiment = reviews.map(r => ({ ...r, sentiment: ai.analyzeSentiment(r.comment || '') }));
+  const sentiment = await Promise.all(reviews.map(async r => {
+    const flag = await db.prepare('SELECT id FROM review_flags WHERE review_id = ? AND flagged_by = ?').get(r.id, req.session.user.id);
+    return { ...r, sentiment: ai.analyzeSentiment(r.comment || ''), is_flagged: !!flag };
+  }));
   res.render('admin/reviews', { title: 'Manage Reviews', reviews: sentiment });
 });
 
@@ -345,5 +455,113 @@ router.get('/subscribers', requireAdmin, async (req, res) => {
   const subscribers = await db.prepare('SELECT * FROM newsletter_subscribers ORDER BY subscribed_at DESC').all();
   res.render('admin/subscribers', { title: 'Newsletter Subscribers', subscribers });
 });
+
+// Categories
+router.get('/categories', requireAdmin, asyncHandler(async (req, res) => {
+  const categories = await db.prepare('SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) as product_count FROM categories c ORDER BY c.name').all();
+  res.render('admin/categories', { title: 'Manage Categories', categories });
+}));
+
+router.get('/categories/add', requireAdmin, async (req, res) => {
+  res.render('admin/category-form', { title: 'Add Category', category: null, error: null });
+});
+
+router.post('/categories/add', requireAdmin, async (req, res) => {
+  const { name, slug, description } = req.body;
+  if (!name || !slug) return res.render('admin/category-form', { title: 'Add Category', category: null, error: 'Name and slug are required' });
+  try {
+    await db.prepare('INSERT INTO categories (name, slug, description) VALUES (?,?,?)').run(name, slug, description || '');
+    res.redirect('/admin/categories');
+  } catch (e) {
+    res.render('admin/category-form', { title: 'Add Category', category: null, error: e.message });
+  }
+});
+
+router.get('/categories/edit/:id', requireAdmin, async (req, res) => {
+  const category = await db.prepare('SELECT * FROM categories WHERE id = ?').get(req.params.id);
+  if (!category) return res.redirect('/admin/categories');
+  res.render('admin/category-form', { title: 'Edit Category', category, error: null });
+});
+
+router.post('/categories/edit/:id', requireAdmin, async (req, res) => {
+  const { name, slug, description } = req.body;
+  if (!name || !slug) return res.redirect('/admin/categories/edit/' + req.params.id + '?error=Name and slug are required');
+  await db.prepare('UPDATE categories SET name=?, slug=?, description=? WHERE id=?').run(name, slug, description || '', req.params.id);
+  res.redirect('/admin/categories');
+});
+
+router.post('/categories/delete/:id', requireAdmin, async (req, res) => {
+  await db.prepare('DELETE FROM categories WHERE id=?').run(req.params.id);
+  res.redirect('/admin/categories');
+});
+
+// Banner edit
+router.get('/banners/edit/:id', requireAdmin, async (req, res) => {
+  const banner = await db.prepare('SELECT * FROM banners WHERE id=?').get(req.params.id);
+  if (!banner) return res.redirect('/admin/banners');
+  res.render('admin/banner-form', { title: 'Edit Banner', banner, error: null });
+});
+
+router.post('/banners/edit/:id', requireAdmin, upload.single('image'), async (req, res) => {
+  const { title, subtitle, link, bg_color, sort_order, is_active } = req.body;
+  if (req.file) {
+    await db.prepare('UPDATE banners SET title=?, subtitle=?, link=?, image=?, bg_color=?, sort_order=?, is_active=? WHERE id=?')
+      .run(title, subtitle || '', link || '', '/uploads/' + req.file.filename, bg_color || 'from-blue-600 to-blue-800', parseInt(sort_order) || 0, is_active ? 1 : 0, req.params.id);
+  } else {
+    await db.prepare('UPDATE banners SET title=?, subtitle=?, link=?, bg_color=?, sort_order=?, is_active=? WHERE id=?')
+      .run(title, subtitle || '', link || '', bg_color || 'from-blue-600 to-blue-800', parseInt(sort_order) || 0, is_active ? 1 : 0, req.params.id);
+  }
+  res.redirect('/admin/banners');
+});
+
+// Settings
+router.get('/settings', requireAdmin, asyncHandler(async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM settings').all();
+  const settings = {};
+  rows.forEach(r => settings[r.key] = r.value);
+  res.render('admin/settings', { title: 'Store Settings', settings, saved: req.query.saved });
+}));
+
+router.post('/settings', requireAdmin, asyncHandler(async (req, res) => {
+  const knownKeys = ['shipping_threshold', 'shipping_cost', 'tax_rate', 'store_name', 'store_email', 'currency_code', 'currency_symbol', 'order_prefix', 'low_stock_threshold', 'min_order_amount', 'enable_registration'];
+  for (const key of knownKeys) {
+    if (req.body[key] !== undefined) {
+      await db.prepare('INSERT INTO settings (`key`, `value`) VALUES (?,?) ON DUPLICATE KEY UPDATE `value`=?').run(key, String(req.body[key]), String(req.body[key]));
+    }
+  }
+  res.redirect('/admin/settings?saved=1');
+}));
+
+// Review flagging
+router.post('/reviews/flag/:id', requireAdmin, async (req, res) => {
+  const existing = await db.prepare('SELECT id FROM review_flags WHERE review_id = ? AND flagged_by = ?').get(req.params.id, req.session.user.id);
+  if (existing) {
+    await db.prepare('DELETE FROM review_flags WHERE id = ?').run(existing.id);
+  } else {
+    await db.prepare('INSERT INTO review_flags (review_id, flagged_by) VALUES (?,?)').run(req.params.id, req.session.user.id);
+  }
+  res.redirect('/admin/reviews');
+});
+
+// Page analytics
+router.get('/page-analytics', requireAdmin, asyncHandler(async (req, res) => {
+  const totalVisits = (await db.prepare('SELECT COUNT(*) as c FROM page_visits').get()).c;
+  const uniqueVisitors = (await db.prepare('SELECT COUNT(DISTINCT ip) as c FROM page_visits').get()).c;
+  const visitsByPage = await db.prepare('SELECT page, COUNT(*) as count FROM page_visits GROUP BY page ORDER BY count DESC LIMIT 20').all();
+  const dailyTrend = await db.prepare("SELECT DATE(visited_at) as date, COUNT(*) as count FROM page_visits WHERE visited_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY DATE(visited_at) ORDER BY date ASC").all();
+  const avgDaily = dailyTrend.length ? (dailyTrend.reduce((sum, d) => sum + d.count, 0) / dailyTrend.length).toFixed(1) : 0;
+  const mostVisited = visitsByPage.length ? visitsByPage[0].page : '-';
+  res.render('admin/page-analytics', { title: 'Page Analytics', totalVisits, uniqueVisitors, visitsByPage, dailyTrend, avgDaily, mostVisited });
+}));
+
+// Wishlist insights
+router.get('/wishlist-insights', requireAdmin, asyncHandler(async (req, res) => {
+  const items = await db.prepare(`
+    SELECT p.id, p.name, p.slug, p.price, p.image, COUNT(w.id) as wishlist_count
+    FROM wishlist w JOIN products p ON w.product_id = p.id
+    GROUP BY p.id ORDER BY wishlist_count DESC LIMIT 20
+  `).all();
+  res.render('admin/wishlist-insights', { title: 'Wishlist Insights', items });
+}));
 
 module.exports = router;

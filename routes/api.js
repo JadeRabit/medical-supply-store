@@ -94,4 +94,39 @@ router.post('/coupon/validate', async (req, res) => {
   res.json({ valid: true, discount, code: coupon.code, discount_type: coupon.discount_type, discount_value: coupon.discount_value });
 });
 
+router.get('/reorder/:orderId', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not authenticated' });
+  const items = await db.prepare('SELECT oi.product_id, oi.quantity FROM order_items oi JOIN orders o ON oi.order_id = o.id WHERE o.id = ? AND o.user_id = ?')
+    .all(req.params.orderId, req.session.user.id);
+  if (items.length === 0) return res.json({ success: false, error: 'Order not found' });
+
+  if (!req.session.cart) req.session.cart = [];
+  const skipped = [];
+  for (const item of items) {
+    const product = await db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id);
+    if (!product || product.stock === 0) {
+      skipped.push(product ? product.name : 'Unknown product');
+      continue;
+    }
+    const existing = req.session.cart.find(c => c.id === item.product_id);
+    const newQty = existing ? existing.qty + item.quantity : item.quantity;
+    const qty = Math.min(newQty, product.stock);
+    if (existing) {
+      existing.qty = qty;
+    } else {
+      req.session.cart.push({ id: item.product_id, qty });
+    }
+  }
+  const count = req.session.cart.reduce((a, b) => a + b.qty, 0);
+  res.json({ success: true, count, skipped });
+});
+
+router.get('/tracking/:orderId', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not authenticated' });
+  const order = await db.prepare('SELECT id, user_id FROM orders WHERE id = ?').get(req.params.orderId);
+  if (!order || order.user_id !== req.session.user.id) return res.status(404).json({ error: 'Order not found' });
+  const events = await db.prepare('SELECT * FROM tracking_events WHERE order_id = ? ORDER BY event_date ASC').all(req.params.orderId);
+  res.json({ events });
+});
+
 module.exports = router;

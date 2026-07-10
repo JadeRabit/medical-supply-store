@@ -207,14 +207,21 @@
             <div class="group bg-white rounded-2xl border border-gray-100 overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-all">
               <a href="/products/<%= p.slug %>">
                 <div class="h-52 bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center relative overflow-hidden">
-                  <div class="w-20 h-20 rounded-2xl bg-white shadow-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <i class="fas fa-box text-4xl text-gray-300"></i>
-                  </div>
+                  <% if (p.image) { %>
+                    <img src="<%= p.image %>" alt="<%= p.name %>" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">
+                  <% } else { %>
+                    <div class="w-20 h-20 rounded-2xl bg-white shadow-lg flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <i class="fas fa-box text-4xl text-gray-300"></i>
+                    </div>
+                  <% } %>
                   <% if (p.compare_price && p.compare_price > p.price) { %>
                     <span class="absolute top-3 left-3 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-full">
                       -<%= Math.round((1 - p.price / p.compare_price) * 100) %>%
                     </span>
                   <% } %>
+                  <button type="button" onclick="<%= user ? `toggleWishlist(${p.id})` : `window.location='/auth/login?redirect='+encodeURIComponent(window.location.pathname)` %>" data-id="<%= p.id %>" class="absolute top-3 right-3 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center hover:bg-white shadow-lg hover:shadow-red-500/20 transition-all opacity-0 group-hover:opacity-100">
+                    <i class="far fa-heart text-gray-400 hover:text-red-500 text-sm" id="wishlist-icon-<%= p.id %>"></i>
+                  </button>
                 </div>
               </a>
               <div class="p-5">
@@ -292,10 +299,17 @@
           <% latest.forEach(p => { %>
             <div class="group bg-white rounded-2xl border border-gray-100 overflow-hidden hover:shadow-xl hover:-translate-y-1 transition-all">
               <a href="/products/<%= p.slug %>">
-                <div class="h-48 bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-                  <div class="w-16 h-16 rounded-2xl bg-white shadow flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <i class="fas fa-box text-3xl text-gray-300"></i>
-                  </div>
+                <div class="h-48 bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center relative overflow-hidden">
+                  <% if (p.image) { %>
+                    <img src="<%= p.image %>" alt="<%= p.name %>" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">
+                  <% } else { %>
+                    <div class="w-16 h-16 rounded-2xl bg-white shadow flex items-center justify-center group-hover:scale-110 transition-transform">
+                      <i class="fas fa-box text-3xl text-gray-300"></i>
+                    </div>
+                  <% } %>
+                  <button type="button" onclick="<%= user ? `toggleWishlist(${p.id})` : `window.location='/auth/login?redirect='+encodeURIComponent(window.location.pathname)` %>" data-id="<%= p.id %>" class="absolute top-3 right-3 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center hover:bg-white shadow-lg hover:shadow-red-500/20 transition-all opacity-0 group-hover:opacity-100">
+                    <i class="far fa-heart text-gray-400 hover:text-red-500 text-sm" id="wishlist-icon-<%= p.id %>"></i>
+                  </button>
                 </div>
               </a>
               <div class="p-5">
@@ -310,6 +324,37 @@
             </div>
           <% }); %>
         </div>
+      </div>
+    </section>
+  <% } %>
+
+  <% if (landingReviews && landingReviews.length > 0) { %>
+    <section class="max-w-7xl mx-auto px-4 py-20">
+      <div class="text-center mb-12">
+        <span class="text-blue-600 font-semibold text-sm uppercase tracking-wider">Testimonials</span>
+        <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mt-2">What Our Customers Say</h2>
+        <p class="text-gray-400 mt-3 max-w-xl mx-auto">Hear from healthcare professionals and patients who trust us.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <% landingReviews.forEach(r => { %>
+          <div class="bg-white rounded-2xl border border-gray-100 p-6 hover:shadow-lg transition-all">
+            <div class="flex text-yellow-400 mb-3">
+              <% for (let i = 1; i <= 5; i++) { %>
+                <i class="fas fa-star <%= i <= r.rating ? '' : 'text-gray-200' %>"></i>
+              <% } %>
+            </div>
+            <p class="text-gray-600 italic">"<%= r.comment || 'Great product!' %>"</p>
+            <div class="flex items-center mt-4 pt-4 border-t border-gray-100">
+              <div class="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-sm font-bold">
+                <%= r.user_name.charAt(0).toUpperCase() %>
+              </div>
+              <div class="ml-3">
+                <p class="font-semibold text-gray-800 text-sm"><%= r.user_name %></p>
+                <a href="/products/<%= r.product_slug %>" class="text-xs text-blue-600 hover:underline">Reviewed: <%= r.product_name %></a>
+              </div>
+            </div>
+          </div>
+        <% }); %>
       </div>
     </section>
   <% } %>

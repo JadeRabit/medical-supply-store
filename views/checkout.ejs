@@ -99,6 +99,7 @@
       <div class="space-y-2 text-sm">
         <div class="flex justify-between"><span class="text-gray-600">Subtotal</span><span>$<%= subtotal.toFixed(2) %></span></div>
         <div class="flex justify-between"><span class="text-gray-600">Shipping</span><span><%= shipping === 0 ? 'FREE' : '$' + shipping.toFixed(2) %></span></div>
+        <% if (typeof tax !== 'undefined' && tax > 0) { %><div class="flex justify-between"><span class="text-gray-600">Tax</span><span>$<%= tax.toFixed(2) %></span></div><% } %>
         <div id="checkout-discount" class="hidden flex justify-between text-green-600"><span>Discount</span><span id="checkout-discount-amount">-$0.00</span></div>
         <hr>
         <div class="flex justify-between text-lg"><span class="font-semibold">Total</span><span class="font-bold text-blue-600">$<span id="checkout-total"><%= total.toFixed(2) %></span></span></div>
